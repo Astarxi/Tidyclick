@@ -1,0 +1,21 @@
+name: Feature request / 功能建议
+description: An idea for Tidyclick. 可以用中文填写。
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do? / 你想做到什么
+      description: The situation and what gets in the way today. 遇到了什么情况，现在哪里不方便。
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea / 你的想法
+      description: How you'd like Tidyclick to help. 希望 Tidyclick 怎么帮你。
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version / Windows 版本
+      placeholder: Windows 11 24H2

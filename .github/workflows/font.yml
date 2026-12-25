@@ -1,0 +1,39 @@
+name: Font subset
+
+# Builds src/assets/fonts/NotoSansSC-Tidyclick.woff2 from Google Fonts' Noto Sans SC:
+# weights 400 to 600, only the characters listed by scripts/font-chars.mjs.
+# Run it by hand when the interface gains new Chinese characters, then commit the artifact.
+on:
+  workflow_dispatch:
+
+jobs:
+  subset:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Characters to keep
+        run: node scripts/font-chars.mjs > chars.txt && wc -m chars.txt
+      - name: Download Noto Sans SC
+        run: |
+          curl -fsSL -o NotoSansSC.ttf "https://github.com/google/fonts/raw/main/ofl/notosanssc/NotoSansSC%5Bwght%5D.ttf"
+          curl -fsSL -o OFL.txt "https://github.com/google/fonts/raw/main/ofl/notosanssc/OFL.txt"
+      - name: Subset
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install --quiet fonttools brotli
+          .venv/bin/fonttools varLib.instancer NotoSansSC.ttf wght=400:600 -o NotoSansSC-400-600.ttf
+          .venv/bin/pyftsubset NotoSansSC-400-600.ttf --text-file=chars.txt --flavor=woff2 --no-hinting --desubroutinize --name-IDs='*' --output-file=NotoSansSC-Tidyclick.woff2
+          ls -l NotoSansSC-Tidyclick.woff2
+          # 版权和 OFL 许可信息留在字体文件里
+          .venv/bin/python -c "from fontTools.ttLib import TTFont; f = TTFont('NotoSansSC-Tidyclick.woff2'); [print(r.nameID, r.toUnicode()[:100]) for r in f['name'].names if r.langID == 0x409]"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: font-subset
+          path: |
+            NotoSansSC-Tidyclick.woff2
+            OFL.txt
+            chars.txt
+          if-no-files-found: error

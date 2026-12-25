@@ -1,0 +1,133 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    name: Core tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test -p tidyclick-core
+
+  web:
+    name: Typecheck, test and build UI
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+
+  # Tests that really write the registry and ask the shell what the menu shows.
+  # They only run here, in throwaway VMs. windows-2022 (Server 2022) is the closest GitHub image to Windows 10:
+  # it has the Windows 10 style Explorer and context menu.
+  registry:
+    name: Registry tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      # Unit tests of the Windows-only scanner code, which the Linux job can't build
+      - run: 'cargo test -p tidyclick-core --lib -- win::'
+      - run: cargo test -p tidyclick-core --test real_registry -- --ignored --test-threads=1 --nocapture
+        env:
+          TIDYCLICK_REGISTRY_TESTS: "1"
+
+  # Lints run in their own job, so a new stable clippy lint fails CI without blocking the installer.
+  clippy:
+    name: Windows lints
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      # The app crate embeds ../dist at compile time, so build the UI first.
+      - run: npm ci
+      - run: npm run build
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+
+  windows:
+    name: Windows app
+    runs-on: windows-latest
+    needs: [core, web]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: npm ci
+      - run: npx tauri build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Tidyclick-setup
+          path: target/release/bundle/nsis/*.exe
+          if-no-files-found: error
+      # Portable build: the bare app exe runs without installing (it needs the WebView2 runtime, built into Windows 11).
+      - name: Stage portable exe
+        shell: pwsh
+        run: |
+          $version = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          New-Item -ItemType Directory -Force portable | Out-Null
+          Copy-Item target/release/tidyclick.exe "portable/Tidyclick_${version}_x64-portable.exe"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Tidyclick-portable
+          path: portable/*.exe
+          if-no-files-found: error
+      - name: Check that the window comes back where it was, and asks before dropping changes
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          $exe = (Get-ChildItem portable/*.exe)[0].FullName
+          node scripts/window-check.mjs $exe
+      # Opens the app on this machine and compares its preview with the menus Windows really shows.
+      - name: Install apps with menu entries of their own
+        continue-on-error: true
+        run: choco install notepadplusplus winmerge vlc vscode -y --no-progress
+      - name: Check the preview against the real menus
+        timeout-minutes: 8
+        shell: pwsh
+        run: |
+          $exe = (Get-ChildItem portable/*.exe)[0].FullName
+          node scripts/preview-check.mjs $exe
+      - name: Check that nothing jumps, stalls or sticks out while it moves
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          $exe = (Get-ChildItem portable/*.exe)[0].FullName
+          node scripts/look-check.mjs $exe
+      - name: Check that a scan without a window stays unnoticed
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          $exe = (Get-ChildItem portable/*.exe)[0].FullName
+          ./scripts/quiet-check.ps1 -Exe $exe -Out "$env:RUNNER_TEMP/scan.json" -SelfTest

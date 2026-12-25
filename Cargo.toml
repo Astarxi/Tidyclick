@@ -1,0 +1,16 @@
+[workspace]
+resolver = "2"
+members = ["src-tauri", "crates/tidyclick-core"]
+
+[workspace.package]
+version = "0.2.0"
+edition = "2021"
+license = "MIT"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+# 出错时先走崩溃处理写日志、弹窗，而不是直接闪退
+panic = "unwind"
+strip = true

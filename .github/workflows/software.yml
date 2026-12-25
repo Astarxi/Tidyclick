@@ -1,0 +1,64 @@
+name: Software survey
+
+# Installs a batch of popular programs that add context menu entries, then checks that Tidyclick
+# recognizes each one: its name, and the icon of its main program. Runs in a throwaway VM.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - crates/tidyclick-core/examples/survey.rs
+      - crates/tidyclick-core/src/names.rs
+      - crates/tidyclick-core/src/win/**
+      - .github/workflows/software.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: software-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  survey:
+    name: Recognize ${{ matrix.group }}
+    runs-on: windows-2025
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: archivers and editors
+            choco: notepadplusplus.install winrar peazip.install nanazip vscode sublimetext4 vim winmerge kdiff3 beyondcompare tortoisegit tortoisesvn
+          - group: media and images
+            choco: vlc mpc-hc-clsid2 foobar2000 imageglass irfanview irfanview-shellextension gimp sharex greenshot foxitreader sumatrapdf.install file-converter
+          - group: files and system tools
+            choco: everything powertoys teracopy lockhunter nextcloud-client googledrive dropbox winscp.install quicklook revo-uninstaller malwarebytes
+          - group: Chinese software
+            winget: Baidu.BaiduNetdisk Tencent.QQ.NT Tencent.Yuanbao ByteDance.Doubao Alibaba.Quark 360.360Zip Thunder.Thunder
+          - group: more software
+            winget: Bandisoft.Bandizip Daum.PotPlayer geeksoftwareGmbH.PDF24Creator HermannSchinagl.LinkShellExtension Microsoft.OneDrive dotPDN.PaintDotNet Adobe.Acrobat.Reader.64-bit PixPin.PixPin
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      # A download that fails only means that program is skipped below
+      - name: Install programs
+        continue-on-error: true
+        timeout-minutes: 25
+        shell: pwsh
+        env:
+          CHOCO: ${{ matrix.choco }}
+          WINGET: ${{ matrix.winget }}
+        run: |
+          foreach ($id in -split $env:CHOCO) {
+            $clock = [Diagnostics.Stopwatch]::StartNew()
+            choco install $id -y --no-progress --limit-output --execution-timeout=150 *> "$env:RUNNER_TEMP\$id.log"
+            "$id $LASTEXITCODE $([int]$clock.Elapsed.TotalSeconds)s"
+          }
+          if ($env:WINGET -and -not (Get-Command winget -ErrorAction SilentlyContinue)) { 'winget is not available'; exit 0 }
+          foreach ($id in -split $env:WINGET) {
+            $p = Start-Process winget -ArgumentList "install --id $id --exact --silent --accept-source-agreements --accept-package-agreements --disable-interactivity" -PassThru -NoNewWindow
+            if ($p.WaitForExit(240000)) { "$id $($p.ExitCode)" } else { $p.Kill(); "$id timed out" }
+          }
+          exit 0
+      - run: cargo run -p tidyclick-core --example survey -- --icons --check

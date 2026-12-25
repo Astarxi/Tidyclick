@@ -1,0 +1,44 @@
+name: Bug report / 问题反馈
+description: Something in Tidyclick doesn't work as expected. 可以用中文填写。
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. If Tidyclick changed your menu in a way you didn't expect, you can put it back from **Snapshots** (Ctrl+H) before anything else.
+        感谢反馈。如果右键菜单被改成了意料之外的样子，可以先在“快照”（Ctrl+H）里撤销或回到最初状态。
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version / Windows 版本
+      description: Press Win+R, run `winver`, and copy the line with the version and build. 按 Win+R 运行 winver，抄下版本号和内部版本号。
+      placeholder: Windows 11 24H2 (OS Build 26100.2605)
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Tidyclick version / Tidyclick 版本
+      description: Shown at the bottom of Settings, with whether it runs as administrator. 设置面板底部有版本号和是否以管理员身份运行。
+      placeholder: 0.2.0, standard user
+    validations:
+      required: true
+  - type: input
+    id: item
+    attributes:
+      label: Menu entry / 出问题的菜单项
+      description: The entry's name as Tidyclick shows it, and the app it belongs to. Its registry location from the details panel helps too. 菜单项在 Tidyclick 里显示的名字和所属软件；详情里的注册表位置也很有帮助。
+      placeholder: "Open with Code (Visual Studio Code) · HKEY_CLASSES_ROOT\\*\\shell\\VSCode"
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened / 发生了什么
+      description: What you did, what you expected, and what happened instead. 你做了什么、预期是什么、实际是什么。
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Crash log / 崩溃日志
+      description: If Tidyclick closed unexpectedly, paste `%LOCALAPPDATA%\io.github.astarxi.tidyclick\logs\crash.log`. 如果程序意外关闭，请贴上这个文件的内容。
+      render: text

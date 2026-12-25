@@ -1,0 +1,41 @@
+name: Test build
+
+# Puts the portable exe of this branch's latest CI build into a draft release called "Test build", for
+# trying it on a real PC. A draft is not public and has no tag: only people who can write to this
+# repository see it under Releases, and they can delete it there. Every run replaces the exe.
+#
+# Runs by hand, and when this file changes on the work branch: GitHub only offers the button for
+# workflows that are on the main branch.
+on:
+  workflow_dispatch:
+  push:
+    branches: [redesign]
+    paths: [.github/workflows/test-build.yml]
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  draft:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Download the latest app build from CI
+        run: |
+          gh run list --workflow ci.yml --branch "$GITHUB_REF_NAME" --status success --limit 1 --json databaseId,headSha > run.json
+          jq -r '.[0] | "CI run \(.databaseId), commit \(.headSha)"' run.json
+          gh run download "$(jq -r '.[0].databaseId' run.json)" -n Tidyclick-portable -D app
+          sha256sum app/*.exe
+          stat -c '%s bytes' app/*.exe
+      - name: Put it into the draft
+        run: |
+          notes="Not published. Portable build of commit $(jq -r '.[0].headSha' run.json), for testing."
+          if gh release view test-build > /dev/null 2>&1; then
+            gh release upload test-build app/*.exe --clobber
+            gh release edit test-build --draft --notes "$notes"
+          else
+            gh release create test-build app/*.exe --draft --title "Test build" --notes "$notes"
+          fi
