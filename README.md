@@ -21,7 +21,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/demo.gif" width="720" alt="Turning one entry off in the list and another right in the menu preview, applying, and undoing one of them from Snapshots">
+  <img src="docs/demo.webp" alt="Turning one entry off in the list and another right in the menu preview, applying, and undoing one of them from Snapshots">
 </p>
 
 ## Why

@@ -21,7 +21,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/demo.gif" width="720" alt="在列表里关掉一项，直接在预览菜单里点掉另一项，应用，再在快照里撤销其中一项">
+  <img src="docs/demo.webp" alt="在列表里关掉一项，直接在预览菜单里点掉另一项，应用，再在快照里撤销其中一项">
 </p>
 
 ## 为什么做它

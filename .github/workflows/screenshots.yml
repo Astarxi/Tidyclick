@@ -1,9 +1,9 @@
 name: Screenshots
 
-# Takes the README screenshots (light and dark, English and Chinese) and the demo GIF from the latest
-# CI build of the branch it runs on, with the real context menus of a throwaway Windows machine. Run it
-# by hand after visible changes. The images arrive as an artifact and on the branch readme-screenshots,
-# which every run overwrites: look at them, and commit the ones you want into docs/.
+# Takes the README screenshots (light and dark, English and Chinese) and the demo from the latest CI build of
+# the branch it runs on (of main, when the branch has none yet), with the real context menus of a throwaway
+# Windows machine. Run it by hand after visible changes. The images arrive as an artifact and on the branch
+# readme-screenshots, which every run overwrites: look at them, and commit the ones you want into docs/.
 on:
   workflow_dispatch:
 
@@ -24,7 +24,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $id = gh run list --workflow ci.yml --branch $env:GITHUB_REF_NAME --status success --limit 1 --json databaseId --jq '.[0].databaseId'
+          $id = foreach ($branch in $env:GITHUB_REF_NAME, 'main') { gh run list --workflow ci.yml --branch $branch --status success --limit 1 --json databaseId --jq '.[].databaseId' }
+          $id = @($id)[0]
           gh run download $id -n Tidyclick-portable -D app
           Get-ChildItem app
       - name: Install common apps, so the menus look like a real PC
@@ -35,13 +36,14 @@ jobs:
         run: |
           $exe = (Get-ChildItem app/*.exe)[0]
           node scripts/screenshots.mjs $exe.FullName shots
-      - name: Make the GIF
+      - name: Put the demo together
         shell: pwsh
         run: |
           if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { choco install ffmpeg -y --no-progress }
-          Push-Location shots/frames
-          ffmpeg -hide_banner -loglevel error -f concat -safe 0 -i list.txt -vf "fps=15,scale=960:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=200:stats_mode=diff[p];[b][p]paletteuse=dither=sierra2_4a:diff_mode=rectangle" -loop 0 ../demo.gif
-          Pop-Location
+          # Animated WebP: a GIF has 256 colors and at most 50 frames a second, and a README cannot play a video file
+          # of the repository. Lossless is hardly larger here, as little changes from one frame to the next
+          ffmpeg -hide_banner -loglevel error -framerate 60 -i shots/frames/f%05d.png -c:v libwebp_anim -lossless 1 -quality 75 -compression_level 4 -loop 0 shots/demo.webp
+          if ($LASTEXITCODE) { throw "ffmpeg failed" }
           Get-ChildItem shots -File | Format-Table Name, Length
       - name: What went wrong
         if: failure()
@@ -62,14 +64,14 @@ jobs:
           name: screenshots
           path: |
             shots/*.png
-            shots/*.gif
+            shots/*.webp
           if-no-files-found: warn
       - name: Put the images on the branch readme-screenshots
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          mkdir images && cp shots/*.png shots/*.gif images/ && cd images
+          mkdir images && cp shots/*.png shots/*.webp images/ && cd images
           git init -q -b readme-screenshots && git add .
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -q -m "Images for the README from run ${{ github.run_id }}"
           git push -q -f "https://x-access-token:$GH_TOKEN@github.com/${{ github.repository }}.git" readme-screenshots
